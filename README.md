@@ -39,6 +39,7 @@ The usual fix is `adb kill-server`, start it again, look up the new IP:port, `ad
 - **Diagnoses the cause** — who owns the adb server, Local Network permission (macOS), phone visible over mDNS, current IP:port, `offline` / `unauthorized` devices, adb version conflicts, Public network profile (Windows), pairing lost.
 - **Tries fixes in order, learns** — stops at the first one that works and tries it first next time.
 - **QR pairing** like Android Studio, plus pairing-code fallback. Retries automatically if the phone's IP changes mid-pairing.
+- **Lost pairing, detected** — if the phone drops this computer from *Paired devices* (Android does this on its own after 7 days without a connection), the app says so within seconds and opens the QR window. Pairing again clears this computer's old records for that phone, and once connected the app turns off the phone's 7-day expiry (same as *Disable adb authorization timeout* in Developer options).
 - **Screen mirroring** — *Start screen mirroring* (macOS ⌘M, Windows tray menu or `WirelessADBReconnect.exe --mirror`) shows and controls your phone on the computer via [scrcpy](https://github.com/Genymobile/scrcpy). It reuses the wireless connection and adb server the app keeps alive, so scrcpy never kills the server. If the phone is disconnected it reconnects first. Options: quality, audio, always on top, turn phone screen off, record.
 - **Setup wizard** — installs Google's official **platform-tools (~15 MB)** if adb is missing (or Android Studio, if you prefer), installs the app, sets launch-at-login, and asks whether to also install scrcpy for screen mirroring (Windows: GitHub release zip ~11 MB; macOS: Homebrew). Steps already done are skipped.
 - **In-app updates** — checks for a new version once a week; choose *Update* in the menu to download, replace and relaunch. The download is installed only if its checksum and signature (same developer; Apple notarization on macOS) match.
@@ -106,7 +107,7 @@ Logs: macOS `~/Library/Logs/wireless-adb-reconnect.log` (mirroring: `-mirror.log
 |---|---|---|
 | `No route to host` on macOS, phone visible | adb server started by a process without **Local Network** permission | Let the app own the server (reconnect from the app); allow it in *System Settings › Privacy & Security › Local Network* |
 | "Phone not visible" | wireless debugging off, screen off / power saving, different Wi‑Fi, mDNS blocked | Open *Wireless debugging* on the phone; same Wi‑Fi; on Windows set the network to **Private** |
-| `failed to authenticate` / `CERTIFICATE_UNKNOWN` | this computer isn't paired | Menu › *Pair phone* and scan the QR |
+| `failed to authenticate` / `CERTIFICATE_UNKNOWN`, *Pairing needed again* | the phone removed this computer (Android does it after 7 days without a connection) or it was never paired | The app opens the *Pair again* window → scan the QR |
 | keeps dropping after the phone switches Wi‑Fi | phone IP changes (randomized MAC) | Use the phone's device MAC for that Wi‑Fi, or a DHCP reservation |
 | `doesn't match this client` | another adb (Android Studio, scrcpy…) | The app uses the Android SDK's adb first to avoid this |
 | Mirroring ends suddenly | wireless debugging dropped during mirroring | Start mirroring again: it reconnects first, then mirrors |
@@ -128,8 +129,8 @@ dotnet build windows\WirelessAdbReconnect\WirelessAdbReconnect.csproj -c Release
 ```
 
 ```
-mac/        Swift menu bar app (main.swift: diagnosis & strategies, Setup.swift: SwiftUI wizard & pairing, Mirror.swift: scrcpy mirroring, Panel.swift: menu bar panel, Permission.swift: Local Network permission check & guide)
-windows/    C# tray app (Reviver.cs: diagnosis & strategies, WPF wizard & pairing, Mirror.cs: scrcpy mirroring)
+mac/        Swift menu bar app (main.swift: diagnosis & strategies, Setup.swift: SwiftUI wizard & pairing, Mirror.swift: scrcpy mirroring, Panel.swift: menu bar panel, Permission.swift: Local Network permission check & guide, Pairing.swift: lost-pairing detection & pairing records)
+windows/    C# tray app (Reviver.cs: diagnosis & strategies, WPF wizard & pairing, Mirror.cs: scrcpy mirroring, Pairing.cs: lost-pairing detection & pairing records)
 assets/     icons (regenerate all with ./assets/make_icons.sh)
 docs/       plan, troubleshooting, screenshots
 ```

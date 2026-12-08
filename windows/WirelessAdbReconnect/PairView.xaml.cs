@@ -78,6 +78,7 @@ namespace WirelessAdbReconnect
                 // 이미 페어링된 휴대폰이 그 사이 붙었으면(다시 붙이기 루틴 등) 페어링할 필요 없음
                 if (reviver.Connected() != null)
                 {
+                    reviver.PairingRestored();
                     Succeeded = true;
                     Set(L("이미 페어링되어 있어서 연결됐어요", "Already paired — connected"), Kind.Success);
                     Dispatcher.BeginInvoke((Action)(() => Paired?.Invoke()));
@@ -121,6 +122,10 @@ namespace WirelessAdbReconnect
             var r = Shell.Run(reviver.Adb, $"pair {address} {secret}", 30000);
             Log.Write(L("페어링 ", "Pairing ") + $"{address}: {r.output}");
             if (!r.output.Contains("Successfully paired")) { Set(L("페어링 실패: ", "Pairing failed: ") + r.output, Kind.Error); return false; }
+            // 새로 등록됐으니 이 PC에 남은 같은 휴대폰의 예전 기록·중복은 지운다 (adb는 페어링마다 한 줄씩 덧붙이기만 함)
+            var guid = Pairing.GuidInPairOutput(r.output);
+            if (guid != null) KnownHosts.Replace(guid);
+            reviver.PairingRestored();
             Set(L("페어링 완료! 연결하는 중…", "Paired! Connecting…"), Kind.Working);
             var ok = Shell.WaitUntil(15, () => reviver.Connected() != null);
             if (!ok)

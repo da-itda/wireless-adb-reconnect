@@ -360,7 +360,8 @@ namespace WirelessAdbReconnect
     /// 메뉴에서 여는 페어링 창 (마법사 없이)
     class PairWindow : Window
     {
-        public PairWindow(Reviver reviver, bool autoStart = true)
+        /// repair: 휴대폰이 이 PC를 지워서 다시 페어링하는 경우 (까닭과 예방법을 함께 보여 준다)
+        public PairWindow(Reviver reviver, bool autoStart = true, bool repair = false)
         {
             Title = L("휴대폰 페어링 — ", "Pair phone — ") + AppInfo.Short;
             Icon = Icons.Window();
@@ -374,8 +375,8 @@ namespace WirelessAdbReconnect
 
             var pair = new PairView();
             pair.Attach(reviver);
-            var eyebrow = new TextBlock { Text = L("휴대폰 페어링 · 이 PC에서 처음 한 번", "Pair phone · once per PC"), Style = (Style)FindResource("Eyebrow") };
-            var title = new TextBlock { Text = L("휴대폰으로 QR을 찍어 주세요", "Scan the QR with your phone"), Style = (Style)FindResource("H1"), Margin = new Thickness(0, 6, 0, 18) };
+            var eyebrow = new TextBlock { Text = repair ? L("다시 페어링", "Pair again") : L("휴대폰 페어링 · 이 PC에서 처음 한 번", "Pair phone · once per PC"), Style = (Style)FindResource("Eyebrow") };
+            var title = new TextBlock { Text = repair ? L("휴대폰으로 QR을 다시 찍어 주세요", "Scan the QR again with your phone") : L("휴대폰으로 QR을 찍어 주세요", "Scan the QR with your phone"), Style = (Style)FindResource("H1"), Margin = new Thickness(0, 6, 0, 18) };
             var toggle = new Button { Content = L("QR 대신 페어링 코드로 하기", "Use a pairing code instead"), Style = (Style)FindResource("LinkButton"), Foreground = (Brush)FindResource("BrandText") };
             var close = new Button { Content = L("닫기", "Close"), Style = (Style)FindResource("OutlineButton") };
             toggle.Click += (s, e) => { pair.CodeMode = !pair.CodeMode; toggle.Content = pair.CodeMode ? L("QR로 하기", "Use QR code") : L("QR 대신 페어링 코드로 하기", "Use a pairing code instead"); };
@@ -388,11 +389,36 @@ namespace WirelessAdbReconnect
             var root = new StackPanel { Width = 496, Margin = new Thickness(32, 28, 32, 24) };
             root.Children.Add(eyebrow);
             root.Children.Add(title);
+            if (repair) root.Children.Add(RepairNote());
             root.Children.Add(pair);
             root.Children.Add(bottom);
             Content = root;
             if (autoStart) Loaded += (s, e) => pair.Start();
             Closed += (s, e) => pair.Stop();
+        }
+
+        /// 다시 페어링 창 위의 안내: 왜 풀렸는지, 앱이 무엇을 정리하는지, 다시 풀리지 않게 하는 법
+        static Border RepairNote()
+        {
+            var lines = new StackPanel();
+            foreach (var (text, muted) in new[]
+            {
+                (L("**휴대폰이 이 PC를 지웠어요.** 7일 넘게 연결하지 않으면 자동으로 지워져요.",
+                   "**The phone removed this PC.** This happens after 7 days without a connection."), false),
+                (L("QR을 찍으면 다시 연결되고, 앞으로는 풀리지 않게 해 둘게요.", "Scan the QR to reconnect. The app will keep it from happening again."), true),
+            })
+            {
+                var tb = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Margin = new Thickness(0, 0, 0, 6) };
+                if (muted) tb.Foreground = (Brush)Application.Current.FindResource("Ink2");
+                Md.SetText(tb, text);
+                lines.Children.Add(tb);
+            }
+            var icon = new TextBlock { Text = "\u26A0", FontSize = 14, Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0x89, 0x0C)), Margin = new Thickness(0, 0, 10, 0) };
+            var row = new DockPanel();
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+            row.Children.Add(lines);
+            return new Border { Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF6, 0xE5)), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 6), Margin = new Thickness(0, 0, 0, 18), Child = row };
         }
     }
 }

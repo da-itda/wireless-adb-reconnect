@@ -50,19 +50,23 @@ func log(_ msg: String) {
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifier()
     var onRetry: () -> Void = {}
+    var onPair: () -> Void = {}
 
     func setup() {
         let c = UNUserNotificationCenter.current()
         c.delegate = self
         let retry = UNNotificationAction(identifier: "retry", title: L("다시 시도", "Try again"))
         let logs = UNNotificationAction(identifier: "log", title: L("진단 보기", "Diagnostics"))
-        c.setNotificationCategories([UNNotificationCategory(identifier: "fail", actions: [retry, logs], intentIdentifiers: [])])
+        let pair = UNNotificationAction(identifier: "pair", title: L("QR로 다시 페어링", "Pair again with QR"))
+        c.setNotificationCategories([UNNotificationCategory(identifier: "fail", actions: [retry, logs], intentIdentifiers: []),
+                                     UNNotificationCategory(identifier: "pair", actions: [pair, logs], intentIdentifiers: [])])
         c.requestAuthorization(options: [.alert, .sound]) { ok, err in
             log(L("알림 권한: ", "Notification permission: ") + (ok ? L("허용", "allowed") : L("없음", "denied")) + " \(err.map { "\($0)" } ?? "")")
         }
     }
 
-    func post(ok: Bool, title: String, body: String) {
+    /// category: 실패 알림 종류 — "fail"(다시 시도·진단 보기), "pair"(다시 페어링·진단 보기)
+    func post(ok: Bool, title: String, body: String, category: String = "fail") {
         UNUserNotificationCenter.current().getNotificationSettings { s in
             guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else {
                 DispatchQueue.main.async { Toast.show(title: title, body: body, ok: ok) }
@@ -72,7 +76,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             c.title = title
             c.body = body
             c.sound = ok ? nil : .default
-            if !ok { c.categoryIdentifier = "fail" }
+            if !ok { c.categoryIdentifier = category }
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil)) { err in
                 if err != nil { DispatchQueue.main.async { Toast.show(title: title, body: body, ok: ok) } }
             }
@@ -86,12 +90,15 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     // 실패 알림: "다시 시도" → 다시 붙이기, 알림 자체나 "진단 보기" → 진단 로그
+    // 페어링 풀림 알림: 알림 자체나 "QR로 다시 페어링" → 페어링 창, "진단 보기" → 진단 로그
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler handler: @escaping () -> Void) {
-        let failed = response.notification.request.content.categoryIdentifier == "fail"
+        let category = response.notification.request.content.categoryIdentifier
         DispatchQueue.main.async {
             if response.actionIdentifier == "retry" { self.onRetry() }
-            else if failed { NSWorkspace.shared.open(logURL) }
+            else if response.actionIdentifier == "log" { NSWorkspace.shared.open(logURL) }
+            else if category == "pair" { self.onPair() }
+            else if category == "fail" { NSWorkspace.shared.open(logURL) }
         }
         handler()
     }
@@ -194,7 +201,7 @@ func waitUntil(_ seconds: Int, _ cond: () -> Bool) -> Bool {
 // MARK: - 휴대폰 찾기 (이 앱의 로컬 네트워크 권한도 함께 확인)
 
 enum PhoneResult: Equatable {
-    case found(String)          // "IP:포트", 이 앱에서 TCP 접속까지 성공
+    case found(String, name: String)   // "IP:포트"와 mDNS 이름(= adb의 guid), 이 앱에서 TCP 접속까지 성공
     case unreachable(String)    // mDNS로는 보이지만 접속 실패
     case permissionDenied       // 이 앱에 로컬 네트워크 권한 없음
     case notFound               // 무선 디버깅을 알리는 기기가 없음
@@ -232,7 +239,7 @@ func findPhone(timeout: TimeInterval = 8) -> PhoneResult {
                 if case .hostPort(let host, let port)? = c.currentPath?.remoteEndpoint {
                     var h = "\(host)"
                     if let i = h.firstIndex(of: "%") { h = String(h[..<i]) }
-                    finish(.found("\(h):\(port.rawValue)"))
+                    finish(.found("\(h):\(port.rawValue)", name: name))
                 } else {
                     finish(.unreachable(name))
                 }
@@ -297,6 +304,10 @@ final class Reviver {
     private(set) var needsPermission = false
     /// 권한이 다시 켜진 것을 확인했을 때 (이미 연결돼 있으면 다시 붙이기를 하지 않아 거기서는 풀리지 않음)
     func permissionAllowed() { needsPermission = false }
+    /// 휴대폰이 이 Mac을 '페어링된 기기'에서 지웠는지 (adb 서버 로그의 인증서 거절로 판단, Pairing.swift)
+    /// → 메뉴·패널에 '다시 페어링' 안내, QR 창을 연다. 연결되면 풀린다
+    private(set) var needsPairing = false
+    func pairingRestored() { needsPairing = false }
     /// 다시 붙이기와 페어링이 동시에 서버를 띄우지 않게 (서버를 바꾸는 작업은 한 번에 하나)
     private let serverLock = NSRecursiveLock()
     private let defaults = UserDefaults.standard
@@ -373,6 +384,31 @@ final class Reviver {
         return (name, shell(["getprop", "ro.build.version.release"]), addr)
     }
 
+    /// Android는 7일 동안 다시 연결하지 않은 컴퓨터의 adb 승인을 지운다 → 그러면 페어링이 풀려 다시 QR을 찍어야 한다
+    /// (설정값 global adb_allowed_connection_time, 기본 604800000ms = 7일, 0 = 지우지 않음.
+    ///  개발자 옵션 'Disable adb authorization timeout'을 켠 것과 같다)
+    /// → 연결된 휴대폰마다 처음 한 번 0으로 바꾼다. 한 번 확인한 휴대폰은 다시 건드리지 않는다 (사용자가 일부러 되돌렸을 수 있으니)
+    func keepPaired(_ d: Device) {
+        guard let adb else { return }
+        @discardableResult func shell(_ args: [String]) -> String { run(adb, ["-s", d.serial, "shell"] + args, timeout: 5).out }
+        let id = shell(["getprop", "ro.serialno"])
+        guard !id.isEmpty, !id.contains(" ") else { return }
+        var done = defaults.stringArray(forKey: "keepPairedDone") ?? []
+        guard !done.contains(id) else { return }
+        let before = shell(["settings", "get", "global", "adb_allowed_connection_time"])
+        if before != "0" {
+            shell(["settings", "put", "global", "adb_allowed_connection_time", "0"])
+            let after = shell(["settings", "get", "global", "adb_allowed_connection_time"])
+            guard after == "0" else {
+                log(L("  휴대폰의 7일 뒤 페어링 자동 해제를 끄지 못함: ", "  Couldn't turn off the phone's 7-day pairing expiry: ") + after)
+                return
+            }
+            log(L("휴대폰의 7일 뒤 페어링 자동 해제를 끔 (adb_allowed_connection_time {0} → 0)", "Turned off the phone's 7-day pairing expiry (adb_allowed_connection_time {0} → 0)", before))
+        }
+        done.append(id)
+        defaults.set(done, forKey: "keepPairedDone")
+    }
+
     /// "36.0.0" (adb version 둘째 줄 "Version 36.0.0-13206524")
     func adbVersion() -> String? {
         guard let adb else { return nil }
@@ -397,8 +433,23 @@ final class Reviver {
         return (pid, names.joined(separator: " ← "))
     }
 
-    private func addCause(_ c: String) {
-        if !causes.contains(c) { causes.append(c); log(L("  원인 후보: ", "  Possible cause: ") + c) }
+    private func addCause(_ c: String, first: Bool = false) {
+        if let i = causes.firstIndex(of: c) { if first { causes.remove(at: i); causes.insert(c, at: 0) }; return }
+        if first { causes.insert(c, at: 0) } else { causes.append(c) }
+        log(L("  원인 후보: ", "  Possible cause: ") + c)
+    }
+
+    static let pairingLostCause = L("휴대폰이 이 Mac을 '페어링된 기기'에서 지웠어요 → QR로 다시 페어링해 주세요",
+                                    "The phone removed this Mac from its paired devices → pair again with the QR code")
+
+    /// 휴대폰이 이 Mac의 인증서를 거절했으면 '다시 페어링 필요'로 표시 (앱이 띄운 서버의 로그로 판단)
+    private func checkPairingLost(since mark: UInt64) -> Bool {
+        guard !needsPairing else { return true }
+        guard Pairing.rejected(since: mark) else { return false }
+        log(L("  휴대폰이 이 Mac의 인증서를 거절함 (CERTIFICATE_UNKNOWN) → 페어링이 풀림", "  The phone rejected this Mac's certificate (CERTIFICATE_UNKNOWN) → pairing was removed"))
+        needsPairing = true
+        addCause(Reviver.pairingLostCause, first: true)
+        return true
     }
 
     // MARK: 메인 루틴
@@ -407,6 +458,8 @@ final class Reviver {
         serverLock.lock(); defer { serverLock.unlock() }
         log(L("===== 다시 붙이기 시작", "===== Reconnect started"))
         causes = []
+        needsPairing = false
+        let mark = Pairing.logMark()
         refreshAdb()
         guard adb != nil else { return finish(false, L("adb를 찾을 수 없어요. 설정에서 adb를 설치해 주세요.", "adb not found. Install it from Settings.")) }
 
@@ -431,7 +484,12 @@ final class Reviver {
         log(L("진단: 휴대폰 = ", "Diagnosis: phone = ") + "\(phone)")
         needsPermission = phone == .permissionDenied
         switch phone {
-        case .found(let a): lastAddr = a
+        case .found(let a, let name):
+            lastAddr = a
+            // 이 Mac이 페어링한 적 없는 신원(휴대폰 초기화·무선 디버깅 신원 재생성 등) — 그래도 시도는 한다
+            if KnownHosts.contains(name) == false {
+                addCause(L("이 Mac의 페어링 기록에 없는 휴대폰({0}) → QR로 페어링해 주세요", "This Mac has no pairing record for the phone ({0}) → pair with the QR code", name))
+            }
         case .unreachable: addCause(L("휴대폰이 Wi‑Fi에 보이지만 응답하지 않음 → 휴대폰 화면을 켜거나 무선 디버깅을 껐다 켜 주세요 (VPN도 확인)", "Phone is visible on Wi‑Fi but not responding → wake the phone or turn wireless debugging off and on (check VPN too)"))
         case .permissionDenied: addCause(L("이 앱에 로컬 네트워크 권한 없음 → 시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크에서 허용", "This app has no Local Network permission → allow it in System Settings > Privacy & Security > Local Network"))
         case .notFound: addCause(L("휴대폰이 보이지 않음 → 무선 디버깅 꺼짐 / 화면 꺼짐·절전 / 다른 Wi‑Fi", "Phone not visible → wireless debugging off / screen off or power saving / different Wi‑Fi"))
@@ -457,6 +515,8 @@ final class Reviver {
                 return finish(true, L("다시 붙었어요 — ", "Reconnected — ") + s.title)
             }
             log(L("  실패: ", "  Failed: ") + s.title)
+            // 휴대폰이 이 Mac을 거절하면 서버를 다시 띄워도 소용없다 → 바로 다시 페어링 안내
+            if checkPairingLost(since: mark) { break }
             if s == .ownServer, phone == .notFound {
                 phone = findPhone(timeout: 4)    // 그 사이 휴대폰이 깨어났는지 다시 확인
             }
@@ -491,7 +551,7 @@ final class Reviver {
     private func connectCandidates(_ phone: PhoneResult) -> Bool {
         guard let adb else { return false }
         var addrs: [String] = []
-        if case .found(let a) = phone { addrs.append(a) }
+        if case .found(let a, _) = phone { addrs.append(a) }
         if let a = lastAddr, !addrs.contains(a) { addrs.append(a) }
         for a in addrs {
             let out = run(adb, ["connect", a], timeout: 12).out
@@ -499,7 +559,7 @@ final class Reviver {
             let l = out.lowercased()
             if l.contains("no route to host") { addCause(L("No route to host → adb 서버를 띄운 프로그램에 로컬 네트워크 권한 없음 (또는 다른 네트워크)", "No route to host → the program running the adb server has no Local Network permission (or different network)")) }
             if l.contains("connection refused") { addCause(L("Connection refused → 무선 디버깅 포트가 바뀌었거나 꺼짐", "Connection refused → wireless debugging port changed or turned off")) }
-            if l.contains("authenticat") { addCause(L("인증 실패 → 이 Mac과 페어링이 안 됨. 메뉴의 '휴대폰 페어링'으로 다시 페어링하세요", "Authentication failed → this Mac isn't paired. Use 'Pair phone' in the menu")) }
+            if l.contains("authenticat") { needsPairing = true; addCause(Reviver.pairingLostCause, first: true) }   // 예전 adb: "failed to authenticate to …"
             if l.contains("timed out") { addCause(L("시간 초과 → 휴대폰 절전 / 다른 Wi‑Fi / VPN 경로", "Timed out → phone asleep / different Wi‑Fi / VPN route")) }
             if waitUntil(3, { connected() != nil }) { return true }
         }
@@ -586,6 +646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let reviveItem = NSMenuItem(title: L("확인 중…", "Checking…"), action: #selector(reviveNow), keyEquivalent: "r")
     let loginItem = NSMenuItem(title: L("로그인할 때 자동 실행", "Launch at login"), action: #selector(toggleLogin), keyEquivalent: "")
     let permissionItem = NSMenuItem(title: L("로컬 네트워크 권한 열기", "Open Local Network settings"), action: #selector(openSettings), keyEquivalent: "")
+    let repairItem = NSMenuItem(title: L("다시 페어링이 필요해요 — QR로 페어링…", "Pairing needed again — pair with QR…"), action: #selector(showRepair), keyEquivalent: "")
     let mirror = ScreenMirror()
     let mirrorItem = NSMenuItem(title: L("화면 미러링 시작하기", "Start screen mirroring"), action: #selector(mirrorNow), keyEquivalent: "m")
     let updater = Updater()
@@ -611,6 +672,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loginItem.target = self; menu.addItem(loginItem)
         menu.addItem(withTitle: L("휴대폰 페어링…", "Pair phone…"), action: #selector(showPair), keyEquivalent: "p").target = self
         permissionItem.target = self; permissionItem.isHidden = true; menu.addItem(permissionItem)
+        repairItem.target = self; repairItem.isHidden = true; menu.addItem(repairItem)
         menu.addItem(.separator())
         reviveItem.target = self; menu.addItem(reviveItem)
         mirrorItem.target = self; menu.addItem(mirrorItem)
@@ -642,6 +704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.checkIfDue()
         Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.updater.checkIfDue() }
         Notifier.shared.onRetry = { [weak self] in self?.reviveNow() }
+        Notifier.shared.onPair = { [weak self] in self?.showRepair() }
         mirror.onExit = { [weak self] code, byUser in self?.mirrorDidExit(code: code, byUser: byUser) }
         Notifier.shared.setup()
 
@@ -782,16 +845,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let r = self.reviver.revive()
             let d = self.reviver.connected()
             let denied = self.reviver.needsPermission
+            let unpaired = self.reviver.needsPairing
             DispatchQueue.main.async { if denied { LocalNetwork.last = .denied } else if r.ok { LocalNetwork.last = .allowed } }
             let secs = max(1, Int(Date().timeIntervalSince(started).rounded()))
             if r.ok {
                 Notifier.shared.post(ok: true, title: L("다시 연결됐어요", "Reconnected"), body: "\(d?.model ?? d?.serial ?? L("휴대폰", "Phone")) · " + L("{0}초 걸렸어요", "took {0}s", secs))
+            } else if unpaired {
+                Notifier.shared.post(ok: false, title: L("다시 페어링이 필요해요", "Pairing needed again"),
+                                     body: L("휴대폰이 이 Mac을 '페어링된 기기'에서 지웠어요. QR을 찍으면 다시 연결돼요.", "The phone removed this Mac from its paired devices. Scan the QR to reconnect."), category: "pair")
             } else {
                 Notifier.shared.post(ok: false, title: L("연결하지 못했어요", "Couldn't reconnect"), body: r.message)
             }
             DispatchQueue.main.async {
                 self.busy = false
                 self.refresh()
+                // 다시 페어링하는 것 말고는 방법이 없다 → QR 창을 바로 연다 (설치 마법사가 떠 있으면 거기서 페어링)
+                if unpaired, self.setupWindow == nil { self.showRepair() }
             }
         }
     }
@@ -803,11 +872,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let d {
                 if self.phoneCache?.serial != d.serial {
                     let p = self.reviver.phoneInfo(d)
+                    self.reviver.keepPaired(d)
                     self.phoneCache = PhoneInfo(serial: d.serial, name: p.name, android: p.android, addr: p.addr, since: Date())
                 }
             } else {
                 self.phoneCache = nil
             }
+            if d != nil { self.reviver.pairingRestored() }
+            let unpaired = self.reviver.needsPairing
             let info = self.phoneCache
             DispatchQueue.main.async {
                 if let info {
@@ -825,6 +897,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.permissionItem.isHidden = !needs
                 self.panelModel.needsPermission = needs
                 if needs { self.recheckPermission() }
+                self.repairItem.isHidden = !unpaired
+                self.panelModel.needsPairing = unpaired
                 self.loginItem.state = AppInstall.loginItemEnabled ? .on : .off
                 self.updateMirrorItem()
             }
@@ -859,6 +933,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSPasteboard.general.setString(addr, forType: .string)
             }
         case .pair: panel.close(); showPair()
+        case .repair: panel.close(); showRepair()
         case .diagnostics: panel.close(); openLog()
         case .permission: panel.close(); openSettings()
         case .update: updateClicked()
@@ -882,10 +957,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupWindow?.makeKeyAndOrderFront(nil)
     }
 
-    @objc func showPair() {
+    @objc func showPair() { openPair(repair: false) }
+    /// 휴대폰이 이 Mac을 지웠을 때: 까닭과 다시 풀리지 않게 하는 법을 함께 보여 주는 페어링 창
+    @objc func showRepair() { openPair(repair: true) }
+
+    func openPair(repair: Bool) {
         guard installedOrSetup() else { return }
         if pairWindow == nil {
-            pairWindow = makePairWindow(reviver: reviver, onClose: { [weak self] in self?.pairWindow = nil; self?.refresh() })
+            pairWindow = makePairWindow(reviver: reviver, repair: repair, onClose: { [weak self] in self?.pairWindow = nil; self?.refresh() })
         }
         NSApp.activate(ignoringOtherApps: true)
         pairWindow?.center()

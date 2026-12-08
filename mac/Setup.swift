@@ -136,6 +136,7 @@ final class PairModel: ObservableObject {
         while !cancelled && Date() < deadline {
             // 이미 페어링된 휴대폰이 그 사이 붙었으면(다시 붙이기 루틴 등) 페어링할 필요 없음
             if reviver.connected() != nil {
+                reviver.pairingRestored()
                 set(L("이미 페어링되어 있어서 연결됐어요", "Already paired — connected"), .success)
                 DispatchQueue.main.async { self.onPaired() }
                 return
@@ -171,6 +172,9 @@ final class PairModel: ObservableObject {
         let out = run(adb, ["pair", addr, secret], timeout: 30).out
         log(L("페어링 ", "Pairing ") + "\(addr): \(out)")
         guard out.contains("Successfully paired") else { set(L("페어링 실패: ", "Pairing failed: ") + out, .error); return false }
+        // 새로 등록됐으니 이 Mac에 남은 같은 휴대폰의 예전 기록·중복은 지운다 (adb는 페어링마다 한 줄씩 덧붙이기만 함)
+        if let guid = Pairing.guid(inPairOutput: out) { KnownHosts.replace(with: guid) }
+        reviver.pairingRestored()
         set(L("페어링 완료! 연결하는 중…", "Paired! Connecting…"), .working)
         var ok = waitUntil(15) { self.reviver.connected() != nil }
         if !ok, let a = reviver.mdnsServices().first(where: { $0.type.hasPrefix("_adb-tls-connect") })?.addr {
@@ -814,10 +818,17 @@ struct DoneStep: View {
 struct PairWindowView: View {
     @ObservedObject var pair: PairModel
     var autoStart = true
+    /// 휴대폰이 이 Mac을 지워서 다시 페어링하는 경우 (까닭과 예방법을 함께 보여 준다)
+    var repair = false
     let close: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            StepHeader(eyebrow: L("휴대폰 페어링 · 이 Mac에서 처음 한 번", "Pair phone · once per Mac"), title: L("휴대폰으로 QR을 찍어 주세요", "Scan the QR with your phone"))
+            if repair {
+                StepHeader(eyebrow: L("다시 페어링", "Pair again"), title: L("휴대폰으로 QR을 다시 찍어 주세요", "Scan the QR again with your phone"))
+                RepairNote()
+            } else {
+                StepHeader(eyebrow: L("휴대폰 페어링 · 이 Mac에서 처음 한 번", "Pair phone · once per Mac"), title: L("휴대폰으로 QR을 찍어 주세요", "Scan the QR with your phone"))
+            }
             PairContent(pair: pair, autoStart: autoStart)
             HStack {
                 Button(pair.codeMode ? L("QR로 하기", "Use QR code") : L("QR 대신 페어링 코드로 하기", "Use a pairing code instead")) { pair.codeMode.toggle() }
@@ -833,6 +844,27 @@ struct PairWindowView: View {
         .foregroundColor(.ink)
         .environment(\.colorScheme, .light)
     }
+}
+
+/// 다시 페어링 창 위의 안내: 왜 풀렸는지, 앱이 무엇을 정리하는지, 다시 풀리지 않게 하는 법
+struct RepairNote: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundColor(Color(hex: 0xE8890C)).font(.system(size: 14))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(bold(L("**휴대폰이 이 Mac을 지웠어요.** 7일 넘게 연결하지 않으면 자동으로 지워져요.",
+                            "**The phone removed this Mac.** This happens after 7 days without a connection.")))
+                Text(L("QR을 찍으면 다시 연결되고, 앞으로는 풀리지 않게 해 둘게요.", "Scan the QR to reconnect. The app will keep it from happening again."))
+                    .foregroundColor(.ink2)
+            }
+            .font(.system(size: 12)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0xFFF6E5)))
+    }
+
+    func bold(_ s: String) -> AttributedString { (try? AttributedString(markdown: s)) ?? AttributedString(s) }
 }
 
 // MARK: - 창 만들기
@@ -863,10 +895,10 @@ func makeSetupWindow(reviver: Reviver, startAt: SetupModel.Step? = nil, onAdbRea
     return w
 }
 
-func makePairWindow(reviver: Reviver, onClose: @escaping () -> Void) -> NSWindow {
+func makePairWindow(reviver: Reviver, repair: Bool = false, onClose: @escaping () -> Void) -> NSWindow {
     let pair = PairModel(reviver: reviver)
     var window: NSWindow?
-    let w = hostWindow(PairWindowView(pair: pair, close: { window?.close() }), title: L("휴대폰 페어링 — ", "Pair phone — ") + appShortName) { pair.stop(); onClose() }
+    let w = hostWindow(PairWindowView(pair: pair, repair: repair, close: { window?.close() }), title: L("휴대폰 페어링 — ", "Pair phone — ") + appShortName) { pair.stop(); onClose() }
     window = w
     return w
 }
@@ -896,6 +928,7 @@ func saveSnapshots(to dir: URL) {
         save(view, "setup-\(step.rawValue + 1).png")
     }
     save(PairWindowView(pair: PairModel(reviver: r), autoStart: false, close: {}), "pair-window.png")
+    save(PairWindowView(pair: PairModel(reviver: r), autoStart: false, repair: true, close: {}), "pair-window-repair.png")
     // 로컬 네트워크 도우미 창 (시스템 설정 옆) — 밝게·어둡게, 기다리는 중 / 허용됨
     for dark in [false, true] {
         for allowed in [false, true] {
@@ -931,6 +964,7 @@ func saveSnapshots(to dir: URL) {
         ("connected", { $0.link = .connected; $0.phone = galaxy }),
         ("options", { $0.link = .connected; $0.phone = galaxy; $0.mirroring = true; $0.showOptions = true }),
         ("disconnected", { $0.link = .disconnected; $0.needsPermission = true }),
+        ("repair", { $0.link = .disconnected; $0.needsPairing = true }),
         ("working", { $0.link = .working; $0.status = L("연결하는 중…", "Connecting…"); $0.update = .available("1.4.0") }),
     ]
     for dark in [false, true] {

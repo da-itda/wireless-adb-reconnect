@@ -60,6 +60,49 @@ namespace WirelessAdbReconnect
         Process server;     // 앱이 소유한 nodaemon 서버
 
         public string Adb { get; private set; } = AdbLocator.Find();
+
+        /// 휴대폰이 이 PC를 '페어링된 기기'에서 지웠는지 (adb 서버 로그의 인증서 거절로 판단, Pairing.cs)
+        /// → 트레이 메뉴에 '다시 페어링' 안내, QR 창을 연다. 연결되면 풀린다
+        public bool NeedsPairing { get; private set; }
+        public void PairingRestored() => NeedsPairing = false;
+
+        public static readonly string PairingLostCause = L("휴대폰이 이 PC를 '페어링된 기기'에서 지웠어요 → QR로 다시 페어링해 주세요",
+                                                           "The phone removed this PC from its paired devices → pair again with the QR code");
+
+        /// 휴대폰이 이 PC의 인증서를 거절했으면 '다시 페어링 필요'로 표시
+        bool CheckPairingLost(long mark)
+        {
+            if (NeedsPairing) return true;
+            if (!Pairing.Rejected(mark)) return false;
+            Log.Write(L("  휴대폰이 이 PC의 인증서를 거절함 (CERTIFICATE_UNKNOWN) → 페어링이 풀림", "  The phone rejected this PC's certificate (CERTIFICATE_UNKNOWN) → pairing was removed"));
+            NeedsPairing = true;
+            AddCause(PairingLostCause, true);
+            return true;
+        }
+
+        /// Android는 7일 동안 다시 연결하지 않은 컴퓨터의 adb 승인을 지운다 → 그러면 페어링이 풀려 다시 QR을 찍어야 한다
+        /// (설정값 global adb_allowed_connection_time, 기본 604800000ms = 7일, 0 = 지우지 않음.
+        ///  개발자 옵션 'Disable adb authorization timeout'을 켠 것과 같다)
+        /// → 연결된 휴대폰마다 처음 한 번 0으로 바꾼다. 한 번 확인한 휴대폰은 다시 건드리지 않는다 (사용자가 일부러 되돌렸을 수 있으니)
+        public void KeepPaired(Device d)
+        {
+            if (Adb == null || d == null) return;
+            string Sh(string args) => Shell.Run(Adb, $"-s {d.Serial} shell {args}", 6000).output.Trim();
+            var id = Sh("getprop ro.serialno");
+            if (id.Length == 0 || id.Contains(" ")) return;
+            var done = (Settings.Get("keepPairedDone") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (done.Contains(id)) return;
+            var before = Sh("settings get global adb_allowed_connection_time");
+            if (before != "0")
+            {
+                Sh("settings put global adb_allowed_connection_time 0");
+                var after = Sh("settings get global adb_allowed_connection_time");
+                if (after != "0") { Log.Write(L("  휴대폰의 7일 뒤 페어링 자동 해제를 끄지 못함: ", "  Couldn't turn off the phone's 7-day pairing expiry: ") + after); return; }
+                Log.Write(L("휴대폰의 7일 뒤 페어링 자동 해제를 끔 (adb_allowed_connection_time {0} → 0)", "Turned off the phone's 7-day pairing expiry (adb_allowed_connection_time {0} → 0)", before));
+            }
+            done.Add(id);
+            Settings.Set("keepPairedDone", string.Join(",", done));
+        }
         public void RefreshAdb() => Adb = AdbLocator.Find();
 
         public static string Title(Strategy s)
@@ -159,6 +202,8 @@ namespace WirelessAdbReconnect
             {
                 Log.Write(L("===== 다시 붙이기 시작", "===== Reconnect started"));
                 lock (causes) causes.Clear();
+                NeedsPairing = false;
+                var mark = Pairing.LogMark();
                 RefreshAdb();
                 if (Adb == null) return Finish(false, L("adb를 찾을 수 없어요. 설정에서 adb를 설치해 주세요.", "adb not found. Install it from Settings."));
                 Log.Write(L("진단: adb = ", "Diagnosis: adb = ") + Adb);
@@ -207,9 +252,11 @@ namespace WirelessAdbReconnect
                         return Finish(true, L("다시 붙었어요 — ", "Reconnected — ") + Title(s));
                     }
                     Log.Write(L("  실패: ", "  Failed: ") + Title(s));
+                    // 휴대폰이 이 PC를 거절하면 서버를 다시 띄워도 소용없다 → 바로 다시 페어링 안내
+                    if (CheckPairingLost(mark)) break;
                 }
 
-                DiagnoseNetwork();
+                if (!NeedsPairing) DiagnoseNetwork();
                 string top;
                 lock (causes) top = causes.FirstOrDefault() ?? L("원인을 찾지 못했어요", "Unknown cause");
                 return Finish(false, top + L(" (눌러서 진단 보기)", " (click for diagnostics)"));
@@ -276,7 +323,7 @@ namespace WirelessAdbReconnect
                 Log.Write($"  adb connect {a}: {o}");
                 var l = o.ToLowerInvariant();
                 if (l.Contains("connection refused") || l.Contains("actively refused")) AddCause(L("Connection refused → 무선 디버깅 포트가 바뀌었거나 꺼짐", "Connection refused → wireless debugging port changed or turned off"));
-                if (l.Contains("authenticat")) AddCause(L("인증 실패 → 이 PC와 페어링이 안 됨. 트레이 메뉴 '휴대폰 페어링'으로 다시 페어링", "Authentication failed → this PC isn't paired. Use 'Pair phone' in the tray menu"));
+                if (l.Contains("authenticat")) { NeedsPairing = true; AddCause(PairingLostCause, true); }   // 예전 adb: "failed to authenticate to …"
                 if (l.Contains("timed out") || l.Contains("did not properly respond")) AddCause(L("시간 초과 → 휴대폰 절전 / 다른 Wi‑Fi / VPN 경로", "Timed out → phone asleep / different Wi‑Fi / VPN route"));
                 if (l.Contains("no route") || l.Contains("unreachable")) AddCause(L("경로 없음 → 휴대폰과 PC가 다른 네트워크", "No route → phone and PC are on different networks"));
                 if (Shell.WaitUntil(3, () => Connected() != null)) return true;

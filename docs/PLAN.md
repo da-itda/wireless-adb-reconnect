@@ -163,6 +163,16 @@ Windows scrcpy 설치 방법: GitHub 릴리스 zip(`scrcpy-win64-v5.0.1.zip` 약
 - [x] 9. 사용자 확인(2026-11-10): 목록 1개, 끄면 끊김, 켜면 요청 없이 다시 붙음. 요청: 권한을 끄면 터미널 창이 열려 남음 → 터미널 폴백(`terminalNoItda`) 삭제, 권한이 없으면 시도하지 않고 안내만. README 시도 순서 표에서 5번 뺌
 - [x] 배포 1.4.1 (2026-11-10 사용자 요청): Mac 공증 zip·`/Applications` 교체(`INSTALL=1`), Windows EV 서명 exe(Windows는 버전 번호만), 개인정보 검사, `public` 푸시, 릴리스 v1.4.1
 
+### 11차 — 페어링 풀림 감지·다시 페어링 (2026-12-08, Mac·Windows)
+요청: 오늘 갑자기 안 됨 → 휴대폰 '페어링된 기기'에 이 Mac이 없었는데 앱은 원인을 못 찾고 연결 실패만 반복. ① 떨어졌는지 확인 ② 풀렸으면 다시 페어링하라는 문구 ③ 최선의 방법으로 다시 페어링하고 그 기록을 지우고 새로 등록
+조사(자세한 내용은 TROUBLESHOOTING): `adb connect`는 이유 없이 `failed to connect`, 서버 로그에만 `SSLV3_ALERT_CERTIFICATE_UNKNOWN`. 휴대폰 `adb_allowed_connection_time` = 7일 → 마지막 연결 11-27 뒤 자동 해제. 이 Mac의 `adb_known_hosts.pb`는 페어링마다 덧붙기만 해 14줄(같은 폰 9줄)
+- [x] 1. 감지: 다시 붙이기 시작 때 서버 로그 위치를 기억, 방법이 실패할 때마다 그 뒤 `CERTIFICATE_UNKNOWN` 확인 → '페어링 풀림'으로 남은 방법 건너뜀(45초+ → 17초). 예전 adb `failed to authenticate`도 같게. mDNS 이름(guid)이 이 컴퓨터 기록에 없으면 원인 후보로 — 35%
+- [x] 2. 안내: 알림(누르면 QR 창), 메뉴·Mac 패널 '다시 페어링이 필요해요' 줄, 실패 뒤 '다시 페어링' QR 창 자동으로 엶(까닭·앱이 정리하는 것·예방 표시). 연결되면 안내 지움 — 25%
+- [x] 3. 기록 정리: 페어링 성공 시 `adb pair` 출력의 guid로 같은 일련번호의 예전 줄·중복을 지우고 새 줄 하나(`Pairing.swift`·`Pairing.cs`). 휴대폰 쪽 목록은 루트 권한이 필요해 앱이 지울 수 없음 — 20%
+- [x] 4. 예방: 연결된 휴대폰마다 처음 한 번 `adb_allowed_connection_time`을 0으로(개발자 옵션 *Disable adb authorization timeout*과 같음), 한 번 확인한 폰은 다시 건드리지 않음 — 10%
+- [x] 5. 다국어(일·간·번 330/330), README 기능·문제 해결 표, TROUBLESHOOTING — 10%
+- 시험(2026-12-08, Mac `/Applications`): 평소 실행 → 다시 연결, 휴대폰 7일 해제 끔(604800000 → 0) 확인. 다른 키로 서버 띄워 재현(`open --env HOME=…`) → 17초 만에 "휴대폰이 이 Mac을 '페어링된 기기'에서 지웠어요", 다시 페어링 창 자동으로 열림 → 평소대로 다시 실행해 다시 연결. 기록 정리는 복사본으로 시험(14줄 → 3줄, 그대로 다시 쓰면 바이트 동일). Windows는 빌드만(경고·오류 0), 실기기 확인 전
+
 ### 공개 (2026-10-15)
 - 저장소: https://github.com/da-itda/wireless-adb-reconnect (공개, MIT) · 릴리스 v1.0.0 (Mac Universal 공증 zip, Windows exe, SHA256SUMS)
 - **공개 히스토리는 로컬 `main`과 별개**: 로컬 `public` 브랜치 = `origin/main`. 로컬 `main`(개인 정보가 남은 개발 기록)은 푸시하지 않는다.

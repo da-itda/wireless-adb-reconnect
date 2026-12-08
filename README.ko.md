@@ -39,6 +39,7 @@ Android 11부터 생긴 **무선 디버깅**은 편하지만 자주 끊깁니다
 - **원인 진단** — adb 서버를 누가 띄웠는지, 로컬 네트워크 권한(macOS), mDNS로 휴대폰이 보이는지, 현재 IP:포트, `offline`·`unauthorized` 기기, adb 버전 충돌, 네트워크 '공용' 설정(Windows), 페어링 풀림
 - **순서대로 시도하고 기억** — 처음 성공한 방법에서 멈추고, 다음엔 그 방법부터 시도합니다.
 - **QR 페어링** — Android Studio와 같은 방식, 페어링 코드 입력도 지원. 페어링 중 휴대폰 IP가 바뀌어도 자동으로 다시 시도합니다.
+- **페어링 풀림 감지** — 휴대폰이 *페어링된 기기*에서 이 컴퓨터를 지우면(Android는 7일 동안 연결하지 않으면 저절로 지웁니다) 몇 초 안에 알리고 QR 창을 엽니다. 다시 페어링하면 이 컴퓨터에 남은 그 휴대폰의 예전 기록을 정리하고, 연결되면 휴대폰의 7일 뒤 자동 해제를 꺼 둡니다(개발자 옵션의 *Disable adb authorization timeout*과 같음).
 - **화면 미러링** — *화면 미러링 시작하기*(macOS ⌘M, Windows 트레이 메뉴 또는 `WirelessADBReconnect.exe --mirror`)으로 휴대폰 화면을 컴퓨터에 띄우고 조작합니다 ([scrcpy](https://github.com/Genymobile/scrcpy) 사용). 앱이 붙여 둔 무선 연결과 adb 서버를 그대로 쓰므로, scrcpy가 서버를 죽여 연결이 끊기는 일이 없습니다. 끊겨 있으면 먼저 다시 붙인 뒤 띄웁니다. 옵션: 화질, 소리, 항상 위, 폰 화면 끄기, 녹화.
 - **설치 마법사** — adb가 없으면 Google 공식 **platform-tools(약 15MB)** 설치(또는 Android Studio), 앱 설치, 로그인 시 자동 실행, 그리고 화면 미러링용 scrcpy를 함께 설치할지 묻습니다 (Windows: GitHub 릴리스 zip 약 11MB, macOS: Homebrew). 이미 된 단계는 건너뜁니다.
 - **앱 안 업데이트** — 일주일에 한 번 새 버전을 확인하고, 메뉴의 *업데이트*를 누르면 받아서 바꾼 뒤 다시 실행합니다. 받은 파일은 체크섬과 서명(같은 개발자, macOS는 Apple 공증)이 맞을 때만 설치합니다.
@@ -105,7 +106,7 @@ Android 11부터 생긴 **무선 디버깅**은 편하지만 자주 끊깁니다
 |---|---|---|
 | macOS에서 `No route to host` (휴대폰은 보임) | **로컬 네트워크** 권한 없는 프로그램이 adb 서버를 띄움 | 앱에서 다시 붙이기(앱이 서버를 소유) · *시스템 설정 › 개인정보 보호 및 보안 › 로컬 네트워크*에서 허용 |
 | "휴대폰이 보이지 않음" | 무선 디버깅 꺼짐, 화면 꺼짐·절전, 다른 Wi‑Fi, mDNS 차단 | 휴대폰에서 *무선 디버깅* 화면 열기, 같은 Wi‑Fi, Windows는 네트워크를 **개인**으로 |
-| `failed to authenticate` / `CERTIFICATE_UNKNOWN` | 이 컴퓨터와 페어링 안 됨 | 메뉴 › *휴대폰 페어링* → QR 찍기 |
+| `failed to authenticate` / `CERTIFICATE_UNKNOWN`, *다시 페어링이 필요해요* | 휴대폰이 이 컴퓨터를 지움(7일 동안 연결하지 않으면 Android가 지움) 또는 페어링한 적 없음 | 앱이 여는 *다시 페어링* 창에서 QR 찍기 |
 | 휴대폰이 Wi‑Fi를 옮기면 계속 끊김 | 휴대폰 IP 변경(무작위 MAC) | 그 Wi‑Fi의 MAC 주소 유형을 *휴대전화 MAC*으로, 또는 공유기에서 IP 고정 |
 | `doesn't match this client` | 다른 adb(Android Studio, scrcpy…) | 앱은 이를 피하려고 Android SDK의 adb를 먼저 씁니다 |
 | 미러링이 갑자기 끝남 | 미러링 중 무선 연결이 끊김 | 미러링 시작을 다시 누르면 먼저 다시 붙이고 미러링합니다 |
@@ -127,8 +128,8 @@ dotnet build windows\WirelessAdbReconnect\WirelessAdbReconnect.csproj -c Release
 ```
 
 ```
-mac/        Swift 메뉴 막대 앱 (main.swift: 진단·전략, Setup.swift: SwiftUI 마법사·페어링, Mirror.swift: scrcpy 미러링, Panel.swift: 메뉴 막대 패널, Permission.swift: 로컬 네트워크 권한 확인·안내)
-windows/    C# 트레이 앱 (Reviver.cs: 진단·전략, WPF 마법사·페어링, Mirror.cs: scrcpy 미러링)
+mac/        Swift 메뉴 막대 앱 (main.swift: 진단·전략, Setup.swift: SwiftUI 마법사·페어링, Mirror.swift: scrcpy 미러링, Panel.swift: 메뉴 막대 패널, Permission.swift: 로컬 네트워크 권한 확인·안내, Pairing.swift: 페어링 풀림 감지·페어링 기록 정리)
+windows/    C# 트레이 앱 (Reviver.cs: 진단·전략, WPF 마법사·페어링, Mirror.cs: scrcpy 미러링, Pairing.cs: 페어링 풀림 감지·페어링 기록 정리)
 assets/     아이콘 (./assets/make_icons.sh로 모두 다시 생성)
 docs/       계획, 문제 해결, 스크린샷
 ```

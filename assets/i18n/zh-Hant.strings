@@ -314,8 +314,6 @@
 "No route to host → the program running the adb server has no Local Network permission (or different network)" = "No route to host → 啟動 adb 伺服器的程式沒有區域網路權限 (或不在同一網路)";
 /* ko: Connection refused → 무선 디버깅 포트가 바뀌었거나 꺼짐 */
 "Connection refused → wireless debugging port changed or turned off" = "Connection refused → 無線偵錯連接埠已變更或已關閉";
-/* ko: 인증 실패 → 이 Mac과 페어링이 안 됨. 메뉴의 '휴대폰 페어링'으로 다시 페어링하세요 */
-"Authentication failed → this Mac isn't paired. Use 'Pair phone' in the menu" = "驗證失敗 → 這台 Mac 尚未配對。請使用選單中的「配對手機」重新配對";
 /* ko: 시간 초과 → 휴대폰 절전 / 다른 Wi‑Fi / VPN 경로 */
 "Timed out → phone asleep / different Wi‑Fi / VPN route" = "逾時 → 手機休眠 / 不同的 Wi‑Fi / VPN 路由";
 /* ko:   서버가 안 꺼져서 강제 종료:  */
@@ -449,8 +447,6 @@
 "  mDNS phone = " = "  mDNS 手機 = ";
 /* ko: 없음 */
 "none" = "無";
-/* ko: 인증 실패 → 이 PC와 페어링이 안 됨. 트레이 메뉴 '휴대폰 페어링'으로 다시 페어링 */
-"Authentication failed → this PC isn't paired. Use 'Pair phone' in the tray menu" = "驗證失敗 → 這台電腦尚未配對。請使用系統匣選單中的「配對手機」重新配對";
 /* ko: 경로 없음 → 휴대폰과 PC가 다른 네트워크 */
 "No route → phone and PC are on different networks" = "無路由 → 手機和電腦不在同一網路";
 /* ko:   (앱의 adb 서버 종료) */
@@ -617,3 +613,47 @@
 "Local Network check: " = "區域網路檢查：";
 /* ko: 로컬 네트워크 허용 확인 → 권한 안내 지움 */
 "Local Network allowed → cleared the permission notice" = "已確認區域網路允許 → 已清除權限提示";
+/* ko:   페어링 기록 형식을 몰라 정리하지 않음 */
+"  Unknown pairing record format — left as is" = "  無法識別配對記錄格式，未整理";
+/* ko:   페어링 기록 정리 실패:  */
+"  Couldn't tidy pairing records: " = "  無法整理配對記錄: ";
+/* ko:   이 Mac의 페어링 기록 정리: {0}줄 → {1}줄 */
+"  Tidied this Mac's pairing records: {0} → {1} lines" = "  已整理此 Mac 的配對記錄: {0} 筆 → {1} 筆";
+/* ko: 다시 페어링이 필요해요 */
+"Pairing needed again" = "需要重新配對";
+/* ko: 휴대폰이 이 Mac을 지웠어요 · QR로 다시 연결 */
+"The phone removed this Mac · reconnect with QR" = "手機已移除此 Mac · 用 QR 碼重新連線";
+/* ko: 휴대폰으로 QR을 다시 찍어 주세요 */
+"Scan the QR again with your phone" = "請用手機重新掃描 QR 碼";
+/* ko: QR로 다시 페어링 */
+"Pair again with QR" = "用 QR 碼重新配對";
+/* ko:   휴대폰의 7일 뒤 페어링 자동 해제를 끄지 못함:  */
+"  Couldn't turn off the phone's 7-day pairing expiry: " = "  無法關閉手機的 7 天配對自動解除: ";
+/* ko: 휴대폰의 7일 뒤 페어링 자동 해제를 끔 (adb_allowed_connection_time {0} → 0) */
+"Turned off the phone's 7-day pairing expiry (adb_allowed_connection_time {0} → 0)" = "已關閉手機的 7 天配對自動解除 (adb_allowed_connection_time {0} → 0)";
+/* ko: 휴대폰이 이 Mac을 '페어링된 기기'에서 지웠어요 → QR로 다시 페어링해 주세요 */
+"The phone removed this Mac from its paired devices → pair again with the QR code" = "手機已從已配對的裝置中移除此 Mac → 請用 QR 碼重新配對";
+/* ko:   휴대폰이 이 Mac의 인증서를 거절함 (CERTIFICATE_UNKNOWN) → 페어링이 풀림 */
+"  The phone rejected this Mac's certificate (CERTIFICATE_UNKNOWN) → pairing was removed" = "  手機拒絕了此 Mac 的憑證 (CERTIFICATE_UNKNOWN) → 配對已被移除";
+/* ko: 이 Mac의 페어링 기록에 없는 휴대폰({0}) → QR로 페어링해 주세요 */
+"This Mac has no pairing record for the phone ({0}) → pair with the QR code" = "此 Mac 沒有該手機 ({0}) 的配對記錄 → 請用 QR 碼配對";
+/* ko: 다시 페어링이 필요해요 — QR로 페어링… */
+"Pairing needed again — pair with QR…" = "需要重新配對 — 用 QR 碼配對…";
+/* ko: 휴대폰이 이 Mac을 '페어링된 기기'에서 지웠어요. QR을 찍으면 다시 연결돼요. */
+"The phone removed this Mac from its paired devices. Scan the QR to reconnect." = "手機已從已配對的裝置中移除此 Mac。掃描 QR 碼即可重新連線。";
+/* ko:   이 PC의 페어링 기록 정리: {0}줄 → {1}줄 */
+"  Tidied this PC's pairing records: {0} → {1} lines" = "  已整理此 PC 的配對記錄: {0} 筆 → {1} 筆";
+/* ko: 휴대폰이 이 PC를 '페어링된 기기'에서 지웠어요 → QR로 다시 페어링해 주세요 */
+"The phone removed this PC from its paired devices → pair again with the QR code" = "手機已從已配對的裝置中移除此 PC → 請用 QR 碼重新配對";
+/* ko:   휴대폰이 이 PC의 인증서를 거절함 (CERTIFICATE_UNKNOWN) → 페어링이 풀림 */
+"  The phone rejected this PC's certificate (CERTIFICATE_UNKNOWN) → pairing was removed" = "  手機拒絕了此 PC 的憑證 (CERTIFICATE_UNKNOWN) → 配對已被移除";
+/* ko: 휴대폰이 이 PC를 '페어링된 기기'에서 지웠어요. QR을 찍으면 다시 연결돼요. */
+"The phone removed this PC from its paired devices. Scan the QR to reconnect." = "手機已從已配對的裝置中移除此 PC。掃描 QR 碼即可重新連線。";
+/* ko: 다시 페어링 */
+"Pair again" = "重新配對";
+/* ko: **휴대폰이 이 Mac을 지웠어요.** 7일 넘게 연결하지 않으면 자동으로 지워져요. */
+"**The phone removed this Mac.** This happens after 7 days without a connection." = "**手機已移除此 Mac。** 超過 7 天未連線會自動移除。";
+/* ko: **휴대폰이 이 PC를 지웠어요.** 7일 넘게 연결하지 않으면 자동으로 지워져요. */
+"**The phone removed this PC.** This happens after 7 days without a connection." = "**手機已移除此 PC。** 超過 7 天未連線會自動移除。";
+/* ko: QR을 찍으면 다시 연결되고, 앞으로는 풀리지 않게 해 둘게요. */
+"Scan the QR to reconnect. The app will keep it from happening again." = "掃描 QR 碼即可重新連線，之後不會再被解除。";

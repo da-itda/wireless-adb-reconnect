@@ -22,6 +22,12 @@ namespace WirelessAdbReconnect
         /// 연결 상태에 따라: 연결됨 · 기기 이름(누를 수 없음) / 연결하는 중… / 기기 다시 연결하기
         readonly ToolStripMenuItem reviveItem = new ToolStripMenuItem(L("확인 중…", "Checking…")) { Enabled = false };
         readonly ToolStripMenuItem autoItem = new ToolStripMenuItem(L("로그인할 때 자동 실행", "Launch at login")) { CheckOnClick = true };
+        /// 휴대폰이 이 PC를 지웠을 때만 보인다
+        readonly ToolStripMenuItem repairItem = new ToolStripMenuItem(L("다시 페어링이 필요해요 — QR로 페어링…", "Pairing needed again — pair with QR…")) { Visible = false };
+        /// 마지막 알림이 '다시 페어링' 알림인지 (누르면 페어링 창)
+        bool balloonIsPair;
+        /// 7일 자동 해제 끄기를 이미 확인한 연결 (기기가 바뀔 때만 다시 확인)
+        string keptSerial;
         readonly Mirror mirror = new Mirror();
         readonly ToolStripMenuItem mirrorItem = new ToolStripMenuItem(L("화면 미러링 시작하기", "Start screen mirroring"));
         readonly ToolStripMenuItem mirrorOptions = new ToolStripMenuItem(L("미러링 옵션", "Mirroring options"));
@@ -50,6 +56,9 @@ namespace WirelessAdbReconnect
             var menu = new ContextMenuStrip { Font = Ui.Font, ShowImageMargin = true };
             menu.Items.Add(autoItem);
             menu.Items.Add(L("휴대폰 페어링…", "Pair phone…"), null, (s, e) => ShowDialog(new PairWindow(reviver)));
+            repairItem.Font = new Font(Ui.Font, FontStyle.Bold);
+            repairItem.Click += (s, e) => ShowRepair();
+            menu.Items.Add(repairItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(reviveItem);
             mirrorItem.Click += (s, e) => MirrorNow();
@@ -82,7 +91,7 @@ namespace WirelessAdbReconnect
                 if (e.Button == MouseButtons.Left)
                     typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(tray, null);
             };
-            tray.BalloonTipClicked += (s, e) => { if (!lastOk) OpenLog(); };
+            tray.BalloonTipClicked += (s, e) => { if (balloonIsPair) ShowRepair(); else if (!lastOk) OpenLog(); };
 
             timer.Tick += (s, e) => Refresh();
             timer.Start();
@@ -193,20 +202,26 @@ namespace WirelessAdbReconnect
             Task.Run(() =>
             {
                 var r = reviver.Revive();
-                return (r.ok, r.message, device: reviver.Connected());
+                return (r.ok, r.message, device: reviver.Connected(), unpaired: reviver.NeedsPairing);
             }).ContinueWith(t =>
             {
                 var ok = t.Status == TaskStatus.RanToCompletion && t.Result.ok;
                 var message = t.Status == TaskStatus.RanToCompletion ? t.Result.message : L("오류: ", "Error: ") + t.Exception?.GetBaseException().Message;
                 var d = t.Status == TaskStatus.RanToCompletion ? t.Result.device : null;
+                var unpaired = t.Status == TaskStatus.RanToCompletion && t.Result.unpaired;
                 var secs = Math.Max(1, (int)Math.Round((DateTime.Now - started).TotalSeconds));
                 ui.Post(_ =>
                 {
                     lastOk = ok;
+                    balloonIsPair = !ok && unpaired;
                     if (ok) tray.ShowBalloonTip(5000, L("다시 연결됐어요", "Reconnected"), $"{d?.Model ?? d?.Serial ?? L("휴대폰", "Phone")} · " + L("{0}초 걸렸어요", "took {0}s", secs), ToolTipIcon.None);
+                    else if (unpaired) tray.ShowBalloonTip(8000, L("다시 페어링이 필요해요", "Pairing needed again"),
+                        L("휴대폰이 이 PC를 '페어링된 기기'에서 지웠어요. QR을 찍으면 다시 연결돼요.", "The phone removed this PC from its paired devices. Scan the QR to reconnect."), ToolTipIcon.None);
                     else tray.ShowBalloonTip(8000, L("연결하지 못했어요", "Couldn't reconnect"), message, ToolTipIcon.None);
                     busy = false;
                     Refresh();
+                    // 다시 페어링하는 것 말고는 방법이 없다 → QR 창을 바로 연다 (다른 창이 떠 있으면 메뉴·알림으로)
+                    if (!ok && unpaired) ui.Post(__ => ShowRepair(), null);
                     if (mirrorPending) { mirrorPending = false; MirrorNow(); }
                 }, null);
             });
@@ -215,11 +230,21 @@ namespace WirelessAdbReconnect
         void Refresh()
         {
             if (busy) return;
-            Task.Run(() => reviver.Connected()).ContinueWith(t =>
+            Task.Run(() =>
+            {
+                var c = reviver.Connected();
+                if (c != null)
+                {
+                    reviver.PairingRestored();
+                    if (keptSerial != c.Serial) { keptSerial = c.Serial; reviver.KeepPaired(c); }
+                }
+                return c;
+            }).ContinueWith(t =>
             {
                 var d = t.Status == TaskStatus.RanToCompletion ? t.Result : null;
                 ui.Post(_ =>
                 {
+                    repairItem.Visible = reviver.NeedsPairing;
                     if (busy) return;
                     shownOk = d != null;
                     tray.Icon = shownOk ? iconOn : iconOff;
@@ -311,6 +336,9 @@ namespace WirelessAdbReconnect
                 tray.Icon = shownOk ? iconOn : iconOff;
             }, null);
         }
+
+        /// 휴대폰이 이 PC를 지웠을 때: 까닭과 예방을 함께 보여 주는 페어링 창
+        void ShowRepair() => ShowDialog(new PairWindow(reviver, repair: true));
 
         void ShowDialog(System.Windows.Window w)
         {

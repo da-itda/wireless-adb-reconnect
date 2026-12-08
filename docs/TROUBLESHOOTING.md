@@ -31,9 +31,19 @@
 - 해결: 페어링 창이 접속되는 새 주소가 보일 때까지 기다렸다 다시 시도한다 (실패해도 5분 동안 재시도). 수동으로는 QR 창을 다시 열어 새 QR로 찍기.
 - 참고: Mac과 동시에 연결해도 문제없음 (같은 휴대폰에 Mac·PC 동시 무선 연결 확인).
 
-## Windows: "adb 연결이 거부됨 → 이 PC와 페어링이 안 됨"
-- 원인: 휴대폰은 보이고 접속도 되지만 이 PC의 adb 키가 휴대폰에 등록되지 않음 (서버 로그 `SSLV3_ALERT_CERTIFICATE_UNKNOWN`).
-- 해결: 트레이 메뉴 '휴대폰 페어링 (QR)'으로 한 번 페어링.
+## 페어링 풀림: 휴대폰이 '페어링된 기기'에서 이 컴퓨터를 지움 (2026-12-08 실제로 겪음, Mac·Windows)
+- 증상: 휴대폰은 mDNS로 보이고 TCP 접속도 되는데 `adb connect`가 이유 없이 `failed to connect to <IP>:<포트>`로 끝남. 1.4.1까지는 "원인을 찾지 못했어요"로 끝나고 서버 재시작 전략까지 다 돌아 45초 넘게 걸렸다.
+- 진짜 이유는 adb 서버 로그에만 있다: `tls_connection.cpp … Post-handshake SSL_peek failed [SSLV3_ALERT_CERTIFICATE_UNKNOWN]` — 휴대폰이 이 컴퓨터의 인증서(`~/.android/adbkey`)를 모른다고 거절.
+- 흔한 원인: Android는 **7일 동안 다시 연결하지 않은 컴퓨터의 adb 승인을 저절로 지운다** (`settings get global adb_allowed_connection_time` = `604800000`ms). 이번에도 마지막 연결 11-27 → 12-08.
+- 감지: 다시 붙이기를 시작할 때 서버 로그 크기를 기억해 두고, 방법 하나가 실패할 때마다 그 뒤로 `CERTIFICATE_UNKNOWN`이 찍혔는지 본다. 찍혔으면 나머지 방법은 건너뛰고(서버를 다시 띄워도 소용없음) '다시 페어링' 안내 → 약 17초. 예전 adb의 `failed to authenticate`도 같은 것으로 본다.
+  - 앱이 띄운 서버만 그 로그 파일(Mac `~/Library/Logs/wireless-adb-reconnect-server.log`, Windows `%LOCALAPPDATA%\Wireless ADB Reconnect\adb-server.log`)에 쓰므로, 다른 프로그램이 띄운 서버로는 판단하지 못한다 (그래서 실패하면 결국 앱 서버로 바꿔 시도한다).
+- 안내: 메뉴(·Mac 패널)에 *다시 페어링이 필요해요* 줄, 알림을 누르면 QR 창, 다시 붙이기가 끝나면 *다시 페어링* QR 창을 바로 연다 (까닭·정리·예방을 함께 표시).
+- 휴대폰 쪽 목록은 앱이 지울 수 없다 (`/data/misc/adb` — 루트 권한 필요). QR로 새로 페어링하면 휴대폰이 다시 등록한다.
+- 이 컴퓨터 쪽 기록 `~/.android/adb_known_hosts.pb` (Windows `%USERPROFILE%\.android\`): adb는 페어링할 때마다 guid 한 줄을 **덧붙이기만** 한다 (이 Mac에서 14줄 중 같은 폰 9줄). 형식은 `repeated HostInfo { string guid = 1 }` 하나뿐.
+  - 페어링에 성공하면 `adb pair` 출력의 `[guid=adb-<일련번호>-<6자>]`로 같은 일련번호의 예전 줄과 중복을 지우고 새 줄 하나만 남긴다. 모르는 형식이면 건드리지 않는다.
+  - guid 뒤 6자는 휴대폰이 무선 디버깅 신원을 새로 만들면 바뀐다 → 일련번호로 같은 폰을 알아본다.
+- 예방: 연결되면 휴대폰마다 처음 한 번 `settings put global adb_allowed_connection_time 0` (개발자 옵션 *Disable adb authorization timeout*을 켠 것과 같음, shell 권한으로 가능). 한 번 확인한 휴대폰(`ro.serialno`)은 다시 건드리지 않는다 — 사용자가 일부러 되돌렸을 수 있어서. 되돌리기: `adb shell settings put global adb_allowed_connection_time 604800000`.
+- 개발 중 재현: 다른 adb 키로 서버를 띄우면 휴대폰이 모르는 컴퓨터가 된다 — Mac `open --env HOME=<빈 폴더> --env ANDROID_USER_HOME=<빈 폴더>/.android "/Applications/Wireless ADB Reconnect.app"` (휴대폰 목록은 건드리지 않음. 그 상태에서 QR을 찍지 말 것 — 가짜 키가 휴대폰에 등록됨).
 
 ## Mac: macOS 기본 알림이 안 뜸 (`Notifications are not allowed for this application`)
 - 원인 (2026-10-15 시험 앱으로 확인): macOS는 "알림 허용" 배너를 **한 번만** 오른쪽 위에 조용히 띄운다. 답하지 않고 사라지면 **거부(denied)로 기록**하고, 그 뒤로는 묻지 않고 바로 거부한다. 우리 앱은 첫 실행 때 설치 마법사와 함께 배너가 떠서 놓치기 쉬웠다.

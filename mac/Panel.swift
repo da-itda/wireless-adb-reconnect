@@ -14,7 +14,7 @@ struct PhoneInfo: Equatable {
     var since: Date
 }
 
-enum PanelAction { case mirror, reconnect, copyAddress, pair, diagnostics, permission, update, settings, quit, mirrorLog, optionsChanged }
+enum PanelAction { case mirror, reconnect, copyAddress, pair, repair, diagnostics, permission, update, settings, quit, mirrorLog, optionsChanged }
 
 final class PanelModel: ObservableObject {
     @Published var link: LinkState = .working
@@ -25,6 +25,8 @@ final class PanelModel: ObservableObject {
     @Published var lastName: String?
     @Published var mirroring = false
     @Published var needsPermission = false
+    /// 휴대폰이 이 Mac을 '페어링된 기기'에서 지움 → 다시 페어링 안내
+    @Published var needsPairing = false
     @Published var update: Updater.State = .unknown
     @Published var showOptions = false
     @Published var now = Date()
@@ -160,7 +162,7 @@ struct PanelView: View {
             header
             PanelDivider()
             deviceSection
-            if m.needsPermission || isUpdateShown {
+            if m.needsPairing || m.needsPermission || isUpdateShown {
                 PanelDivider()
                 notices
             }
@@ -296,8 +298,14 @@ struct PanelView: View {
         }
     }
 
-    // 필요할 때만: 로컬 네트워크 권한, 업데이트
+    // 필요할 때만: 다시 페어링, 로컬 네트워크 권한, 업데이트
     @ViewBuilder var notices: some View {
+        if m.needsPairing {
+            Button { m.act(.repair) } label: {
+                PanelRow(icon: RowIcon(symbol: "exclamationmark.triangle.fill", tint: Color(hex: 0xE8890C)), title: L("다시 페어링이 필요해요", "Pairing needed again"),
+                         detail: L("휴대폰이 이 Mac을 지웠어요 · QR로 다시 연결", "The phone removed this Mac · reconnect with QR")) { Image(systemName: "arrow.up.right") }
+            }.buttonStyle(RowButtonStyle())
+        }
         if m.needsPermission {
             Button { m.act(.permission) } label: {
                 PanelRow(icon: RowIcon(symbol: "exclamationmark.triangle.fill", tint: Color(hex: 0xE8890C)), title: L("로컬 네트워크 권한이 필요해요", "Local Network permission needed"),

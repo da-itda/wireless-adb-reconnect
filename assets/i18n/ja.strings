@@ -314,8 +314,6 @@
 "No route to host → the program running the adb server has no Local Network permission (or different network)" = "No route to host → adb サーバーを起動したプログラムにローカルネットワークの許可がありません (または別のネットワーク)";
 /* ko: Connection refused → 무선 디버깅 포트가 바뀌었거나 꺼짐 */
 "Connection refused → wireless debugging port changed or turned off" = "Connection refused → ワイヤレス デバッグのポートが変わったか、オフになっています";
-/* ko: 인증 실패 → 이 Mac과 페어링이 안 됨. 메뉴의 '휴대폰 페어링'으로 다시 페어링하세요 */
-"Authentication failed → this Mac isn't paired. Use 'Pair phone' in the menu" = "認証に失敗 → この Mac とペア設定されていません。メニューの「スマートフォンのペア設定」でもう一度ペア設定してください";
 /* ko: 시간 초과 → 휴대폰 절전 / 다른 Wi‑Fi / VPN 경로 */
 "Timed out → phone asleep / different Wi‑Fi / VPN route" = "タイムアウト → スマートフォンがスリープ / 別の Wi‑Fi / VPN 経路";
 /* ko:   서버가 안 꺼져서 강제 종료:  */
@@ -449,8 +447,6 @@
 "  mDNS phone = " = "  mDNS スマートフォン = ";
 /* ko: 없음 */
 "none" = "なし";
-/* ko: 인증 실패 → 이 PC와 페어링이 안 됨. 트레이 메뉴 '휴대폰 페어링'으로 다시 페어링 */
-"Authentication failed → this PC isn't paired. Use 'Pair phone' in the tray menu" = "認証に失敗 → この PC とペア設定されていません。トレイメニューの「スマートフォンのペア設定」でもう一度ペア設定してください";
 /* ko: 경로 없음 → 휴대폰과 PC가 다른 네트워크 */
 "No route → phone and PC are on different networks" = "経路なし → スマートフォンと PC が別のネットワークにあります";
 /* ko:   (앱의 adb 서버 종료) */
@@ -617,3 +613,47 @@
 "Local Network check: " = "ローカルネットワークの確認: ";
 /* ko: 로컬 네트워크 허용 확인 → 권한 안내 지움 */
 "Local Network allowed → cleared the permission notice" = "ローカルネットワークの許可を確認 → 権限の案内を消しました";
+/* ko:   페어링 기록 형식을 몰라 정리하지 않음 */
+"  Unknown pairing record format — left as is" = "  ペアリング記録の形式が不明なため整理しませんでした";
+/* ko:   페어링 기록 정리 실패:  */
+"  Couldn't tidy pairing records: " = "  ペアリング記録を整理できませんでした: ";
+/* ko:   이 Mac의 페어링 기록 정리: {0}줄 → {1}줄 */
+"  Tidied this Mac's pairing records: {0} → {1} lines" = "  この Mac のペアリング記録を整理: {0} 件 → {1} 件";
+/* ko: 다시 페어링이 필요해요 */
+"Pairing needed again" = "再ペアリングが必要です";
+/* ko: 휴대폰이 이 Mac을 지웠어요 · QR로 다시 연결 */
+"The phone removed this Mac · reconnect with QR" = "スマホがこの Mac を削除しました · QR で再接続";
+/* ko: 휴대폰으로 QR을 다시 찍어 주세요 */
+"Scan the QR again with your phone" = "スマホで QR をもう一度読み取ってください";
+/* ko: QR로 다시 페어링 */
+"Pair again with QR" = "QR で再ペアリング";
+/* ko:   휴대폰의 7일 뒤 페어링 자동 해제를 끄지 못함:  */
+"  Couldn't turn off the phone's 7-day pairing expiry: " = "  スマホの 7 日後のペアリング自動解除をオフにできませんでした: ";
+/* ko: 휴대폰의 7일 뒤 페어링 자동 해제를 끔 (adb_allowed_connection_time {0} → 0) */
+"Turned off the phone's 7-day pairing expiry (adb_allowed_connection_time {0} → 0)" = "スマホの 7 日後のペアリング自動解除をオフにしました (adb_allowed_connection_time {0} → 0)";
+/* ko: 휴대폰이 이 Mac을 '페어링된 기기'에서 지웠어요 → QR로 다시 페어링해 주세요 */
+"The phone removed this Mac from its paired devices → pair again with the QR code" = "スマホがペア設定済みのデバイスからこの Mac を削除しました → QR で再ペアリングしてください";
+/* ko:   휴대폰이 이 Mac의 인증서를 거절함 (CERTIFICATE_UNKNOWN) → 페어링이 풀림 */
+"  The phone rejected this Mac's certificate (CERTIFICATE_UNKNOWN) → pairing was removed" = "  スマホがこの Mac の証明書を拒否 (CERTIFICATE_UNKNOWN) → ペアリングが解除されています";
+/* ko: 이 Mac의 페어링 기록에 없는 휴대폰({0}) → QR로 페어링해 주세요 */
+"This Mac has no pairing record for the phone ({0}) → pair with the QR code" = "この Mac にこのスマホ ({0}) のペアリング記録がありません → QR でペアリングしてください";
+/* ko: 다시 페어링이 필요해요 — QR로 페어링… */
+"Pairing needed again — pair with QR…" = "再ペアリングが必要です — QR でペアリング…";
+/* ko: 휴대폰이 이 Mac을 '페어링된 기기'에서 지웠어요. QR을 찍으면 다시 연결돼요. */
+"The phone removed this Mac from its paired devices. Scan the QR to reconnect." = "スマホがペア設定済みのデバイスからこの Mac を削除しました。QR を読み取ると再接続します。";
+/* ko:   이 PC의 페어링 기록 정리: {0}줄 → {1}줄 */
+"  Tidied this PC's pairing records: {0} → {1} lines" = "  この PC のペアリング記録を整理: {0} 件 → {1} 件";
+/* ko: 휴대폰이 이 PC를 '페어링된 기기'에서 지웠어요 → QR로 다시 페어링해 주세요 */
+"The phone removed this PC from its paired devices → pair again with the QR code" = "スマホがペア設定済みのデバイスからこの PC を削除しました → QR で再ペアリングしてください";
+/* ko:   휴대폰이 이 PC의 인증서를 거절함 (CERTIFICATE_UNKNOWN) → 페어링이 풀림 */
+"  The phone rejected this PC's certificate (CERTIFICATE_UNKNOWN) → pairing was removed" = "  スマホがこの PC の証明書を拒否 (CERTIFICATE_UNKNOWN) → ペアリングが解除されています";
+/* ko: 휴대폰이 이 PC를 '페어링된 기기'에서 지웠어요. QR을 찍으면 다시 연결돼요. */
+"The phone removed this PC from its paired devices. Scan the QR to reconnect." = "スマホがペア設定済みのデバイスからこの PC を削除しました。QR を読み取ると再接続します。";
+/* ko: 다시 페어링 */
+"Pair again" = "再ペアリング";
+/* ko: **휴대폰이 이 Mac을 지웠어요.** 7일 넘게 연결하지 않으면 자동으로 지워져요. */
+"**The phone removed this Mac.** This happens after 7 days without a connection." = "**スマホがこの Mac を削除しました。** 7 日以上接続しないと自動的に削除されます。";
+/* ko: **휴대폰이 이 PC를 지웠어요.** 7일 넘게 연결하지 않으면 자동으로 지워져요. */
+"**The phone removed this PC.** This happens after 7 days without a connection." = "**スマホがこの PC を削除しました。** 7 日以上接続しないと自動的に削除されます。";
+/* ko: QR을 찍으면 다시 연결되고, 앞으로는 풀리지 않게 해 둘게요. */
+"Scan the QR to reconnect. The app will keep it from happening again." = "QR を読み取ると再接続し、今後は解除されないようにします。";
